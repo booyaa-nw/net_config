@@ -1,12 +1,30 @@
 [project]
 name = "net_config"
 version = "0.1.0"
-description = ""
+description = "NW機器操作ライブラリ(CLI/API)。当面はFortinet(FortiGate)のCLI操作から着手し、将来的にマルチベンダー・API操作へ拡張する。"
+readme = "README.md"
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    # scrapli本体はtransport(system/paramiko/ssh2/asyncssh)を一切同梱しないため、
+    # 使用するtransportのextraを明示的に指定する必要がある。
+    # 既定transportの`system`はWindowsで使用不可(ptyprocess依存、ScrapliUnsupportedPlatform)のため、
+    # クロスプラットフォームな`paramiko`extraを指定する(FgtCli.login()の実装と対応)。
+    "scrapli[paramiko]>=2026.1.30",
+]
 
-[project.scripts]
-net_config = "net_config.cli:main"
+[project.optional-dependencies]
+# 将来、大量出力での速度が問題になった場合の選択肢。
+# 注意: scrapli自身の`ssh2`extraは`ssh2-python; python_version < "3.12"`という
+# マーカー制限があり、本プロジェクトのPython(>=3.14)では実質何もインストールされない
+# (2026-09時点で確認済み)。そのため`scrapli[ssh2]`ではなく`ssh2-python`を直接指定する。
+# さらに、本プロジェクトが使用しているPython 3.14はfreethreadedビルド(3.14t)であり、
+# ssh2-pythonはPyPI上でcp313までしかWindows向けの配布物(wheel)が無く、
+# 3.14t環境では現状ソースビルド(libssh2ヘッダ+MSVC等が別途必要)になる見込み
+# (2026-09時点で確認済み、将来wheelが追加されれば解消する可能性あり)。
+# 現時点では既定transportを`paramiko`のまま維持することを推奨。
+ssh2 = [
+    "ssh2-python>=1.2.0",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -14,3 +32,8 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/net_config"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]

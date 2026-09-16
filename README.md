@@ -1,2 +1,72 @@
 # net_config
-NWエンジニア用ツール: net_config
+
+NW機器操作ライブラリ（CLI/API）。`config_backup`・`config_parser`等、複数のツールから利用される
+「機種ごとの専門的な操作ロジック」を集約する、`common`よりも一段専門的な共有ライブラリ。
+
+`common`が「特定ベンダー・特定ツールに依存しない汎用ユーティリティ」であるのに対し、
+`net_config`は「特定ベンダー・特定機種のCLI/API操作」を集約する場所として位置づける
+（`architecture/plugin-architecture-consideration.md`が言及していた、
+`common`と個別ツールの間の「ベンダー/ファミリー単位の中間的な共有ライブラリ」の実例）。
+
+## 名前空間の考え方
+
+```
+net_config.<vendor>.<device_family>.<interface_type>.<module>
+```
+
+例:
+```
+net_config.ftnt.fgt.cli      # FortiGateへのCLI操作(scrapliベース)
+net_config.ftnt.fgt.api      # FortiGateへのAPI操作(将来実装)
+net_config.ftnt.msw.cli      # FortiLink管理スイッチへのCLI操作(将来実装、FGT CLI経由の多段SSH)
+net_config.alaxala.ax3k.cli  # Alaxala AX3660S等へのCLI操作(将来実装)
+```
+
+現時点(2026-09-15開始のconfig_backupチャット)では `net_config.ftnt.fgt.cli` のみ実装。
+`fgt.api` / `msw.*` / 他ベンダーは将来のチャットで着手する。
+
+## 設計方針
+
+* 旧実装（`D:\opt\work\phy\booyaa\src\booyaa\ftnt\fg\cli` / `fgt\cli`）の設計思想を踏襲:
+  * 全メソッドが `{'code': int, 'msg': str, 'output': str}` 形式(`let`)を返す。
+  * コマンドを`get`/`show`/`execute`という名前空間オブジェクトに分類し、
+    FortiOS CLIの動詞に対応させる(例: `cli.get.system_status.get()`)。
+* SSHライブラリは`scrapli`（`GenericDriver`）を使用。理由・比較検討は
+  Claude Projectの`architecture/config-backup-design.md`を参照。
+  * `scrapli_community`のFortinetドライバは、`more`ページャ回避のためにコンフィグ変更
+    (`set output standard`)を内部で行う実装のため、あえて使用していない。
+  * 代わりに、`get`/`show`系コマンドの末尾に `| grep .*` を自動付与する方式で
+    ページャを回避する(コンフィグは一切変更しない)。
+  * transportは既定で`paramiko`を使用する。scrapliの`system`transport(既定)は
+    内部でUnixのpty(ptyprocess)を使うため**Windowsでは使用不可**
+    (`ScrapliUnsupportedPlatform`)。開発機がWindows(dev-pc)であるため、
+    クロスプラットフォームな`paramiko`を明示的に指定している。
+* 多段SSH(Secondary/FortiLink管理スイッチへのアクセス)は、scrapliのトランスポート層の
+  プロキシ機能(ProxyJump相当)ではなく、**FortiGate CLIセッション内から`execute ssh`/
+  `execute ha manage`コマンドを送り、同一チャネル上でネストしたログインプロンプトを
+  `send_interactive()`で待ち受ける**、というアプリケーションレベルの多段化。
+  旧実装(`paramiko_expect`の`interact.expect()`)と考え方は同じ。
+
+## モジュール構成
+
+```
+src/net_config/ftnt/fgt/
+├── model/
+│   └── fgt_info.py       # FgtInfo dataclass(旧実装から移植)
+└── cli/
+    ├── __init__.py        # FgtCli: login/logout/execute_command/execute_ssh等
+    ├── get/
+    │   ├── __init__.py    # Getネームスペース
+    │   ├── system_status.py       # `get system status`のパース
+    │   └── system_ha_status.py    # `get system ha status`のパース
+    └── show/
+        └── __init__.py    # Showネームスペース: フルコンフィグ取得(`| grep .*`)
+```
+
+## 未実装・今後の課題
+
+* `net_config.ftnt.fgt.api`（FortiGate REST API操作）
+* `net_config.ftnt.msw.*`（FortiLink管理スイッチ操作。FGT CLI経由の多段SSHで
+  `MswCli(FgtCli)`相当を実装予定、旧実装`booyaa.ftnt.msw.cli`を参照）
+* 他ベンダー(`alaxala`, `cisco`等)の`cli`/`api`
+* ヘッドレスブラウザ経由でのバックアップ取得（API代替、将来構想）
