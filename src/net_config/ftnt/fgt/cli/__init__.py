@@ -439,3 +439,19 @@ class FgtCli:
             self.fgt_info.cluster_index = ha_status.primary_cluster_index
 
         return let
+
+    def get_switch_list(self) -> dict:
+        """`execute switch-controller get-conn-status`を実行し、`self.fgt_info.msw_list`に反映する。
+
+        MSW(FortiLink管理スイッチ)バックアップ機能(2026-09-22追加)向け。`get_node_info()`
+        (`login()`が既定で呼ぶ)には含めていない: FGT本体のみのバックアップでは不要な
+        コマンド発行を避ける設計方針(`get_node_info()`がHA状態を無条件には取りに行かない
+        のと同じ考え方)のため、MSWバックアップを行う場合に呼び出し側が明示的に呼ぶ。
+
+        戻り値は{'code', 'msg', 'output'}(生の実行結果)。パース結果(`MswConnStatus`の
+        リスト)は`self.fgt_info.msw_list`と`self.execute.switch_controller_conn_status.msw_list`
+        の両方から参照できる(後者は生の`raw_output`も保持している)。
+        """
+        let = self.execute.switch_controller_conn_status.get()
+        self.fgt_info.msw_list = self.execute.switch_controller_conn_status.msw_list
+        return let
