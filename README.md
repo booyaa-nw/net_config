@@ -19,7 +19,7 @@ net_config.<vendor>.<device_family>.<interface_type>.<module>
 net_config.ftnt.fgt.cli      # FortiGateへのCLI操作(scrapliベース)
 net_config.ftnt.fgt.api      # FortiGateへのAPI操作(将来実装)
 net_config.ftnt.msw.cli      # FortiLink管理スイッチへのCLI操作(将来実装、FGT CLI経由の多段SSH)
-net_config.alaxala.ax3k.cli  # Alaxala AX3660S等へのCLI操作(将来実装)
+net_config.alaxala.ax3k.cli  # Alaxala AX3660S等へのCLI操作(2026-09-23実装)
 ```
 
 現時点(2026-09-15開始のconfig_backupチャット)では `net_config.ftnt.fgt.cli` のみ実装。
@@ -63,10 +63,29 @@ src/net_config/ftnt/fgt/
         └── __init__.py    # Showネームスペース: フルコンフィグ取得(`| grep .*`)
 ```
 
+### Alaxala AX3000(`net_config.alaxala.ax3k`、2026-09-23追加)
+
+```
+src/net_config/alaxala/ax3k/
+├── model/ax_info.py      # AxInfo dataclass
+└── cli/
+    ├── __init__.py        # AxCli: login(pager無効化+enable)/logout/execute_command/send_interactive
+    ├── show/
+    │   ├── version.py         # `show version`のパース(model/version)
+    │   ├── configuration.py   # `show configuration`(hostname抽出)
+    │   └── tech_support.py    # `show tech-support`(管理者モードパスワード再入力・3回失敗でn)
+    └── backup/
+        └── ftp.py             # `backup ftp <addr> <file> [no-software]`
+```
+
+* ページャはFortiOS系の`| grep .*`ではなく、ログイン直後の`set terminal pager disable`で無効化する。
+* ログイン後は装置名限定・行頭アンカー付きのプロンプトパターンに差し替え、
+  `show tech-support`(数MB)内の`#`で終わる行等による早すぎる完了判定を防ぐ。
+
 ## 未実装・今後の課題
 
 * `net_config.ftnt.fgt.api`（FortiGate REST API操作）
 * `net_config.ftnt.msw.*`（FortiLink管理スイッチ操作。FGT CLI経由の多段SSHで
   `MswCli(FgtCli)`相当を実装予定、旧実装`booyaa.ftnt.msw.cli`を参照）
-* 他ベンダー(`alaxala`, `cisco`等)の`cli`/`api`
+* 他ベンダー(`cisco`等)の`cli`/`api`、Alaxala AX2000等の他ファミリー
 * ヘッドレスブラウザ経由でのバックアップ取得（API代替、将来構想）
