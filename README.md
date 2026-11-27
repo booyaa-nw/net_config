@@ -63,6 +63,36 @@ src/net_config/ftnt/fgt/
         └── __init__.py    # Showネームスペース: フルコンフィグ取得(`| grep .*`)
 ```
 
+### REST API(`net_config.ftnt.rest` / `net_config.ftnt.fgt.api`、2026-11-27追加)
+
+`tools/policy_check` で実装・実機確認(FortiOS 7.6.8)した API クライアントを移設したもの。
+HTTP は `niquests`(requests は使わない方針)。
+
+```
+src/net_config/ftnt/
+├── rest.py                # FortiRestClient(Bearerトークン+JSON、製品非依存) / ApiError系の例外
+└── fgt/api/__init__.py    # FortiGateApi(FortiOS固有のエンドポイント)
+```
+
+```python
+from net_config.ftnt.fgt.api import FortiGateApi, FortiRestClient
+
+with FortiRestClient("192.0.2.1", api_key, timeout=10) as client:
+    api = FortiGateApi(client, vdom="root")
+    print(api.system_status()["version"])
+```
+
+| メソッド | API | 実機確認 |
+|---|---|---|
+| `system_status` / `interface_names` / `zone_names` / `policies` / `route_lookup` / `policy_lookup` | monitor/cmdb GET | 済(7.6.8) |
+| `interfaces` / `sdwan` / `sdwan_members` / `sdwan_zones` / `admin_sport` | cmdb GET | 未 |
+| `set_allowaccess`(read-write権限) | cmdb/system/interface PUT | 未 |
+| `backup_config` | monitor/system/config/backup(GET、拒否されたらPOST) | 未 |
+| `restore_config`(**FGが再起動する**) | monitor/system/config/restore POST | 未 |
+
+* `--debug-log` 等で `net_config` ロガーを DEBUG にすると、リクエスト(メソッド・パス・パラメータ)と
+  応答(ステータス・処理時間・本文の先頭2000文字)が記録される。APIキーはログに出さない。
+
 ### Alaxala AX3000(`net_config.alaxala.ax3k`、2026-09-23追加)
 
 ```
@@ -84,7 +114,7 @@ src/net_config/alaxala/ax3k/
 
 ## 未実装・今後の課題
 
-* `net_config.ftnt.fgt.api`（FortiGate REST API操作）
+* `net_config.ftnt.fgt.api` の未確認メソッドの実機確認、FAZ（JSON-RPC）/ FSW の API 対応
 * `net_config.ftnt.msw.*`（FortiLink管理スイッチ操作。FGT CLI経由の多段SSHで
   `MswCli(FgtCli)`相当を実装予定、旧実装`booyaa.ftnt.msw.cli`を参照）
 * 他ベンダー(`cisco`等)の`cli`/`api`、Alaxala AX2000等の他ファミリー
