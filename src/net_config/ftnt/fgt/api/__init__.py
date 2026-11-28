@@ -5,8 +5,9 @@
 
 実機確認状況(FortiOS 7.6.8):
 - 確認済み: system_status / interface_names / zone_names / policies / route_lookup / policy_lookup
-- 未確認(2026-11-27 追加): interfaces / set_allowaccess / sdwan / admin_sport / backup_config / restore_config
-  (FOSバージョンによってGET/POSTやパラメータが異なる可能性があるため、実機で要確認)
+- 確認済み(2026-11-28): interfaces / set_allowaccess / sdwan / admin_sport / backup_config
+  (backup は 7.6.8 では GET が HTTP 405 になり、POST で取得できる)
+- 未確認: restore_config (FOSバージョンによってパラメータが異なる可能性があるため、実機で要確認)
 """
 
 from __future__ import annotations

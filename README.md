@@ -85,9 +85,9 @@ with FortiRestClient("192.0.2.1", api_key, timeout=10) as client:
 | メソッド | API | 実機確認 |
 |---|---|---|
 | `system_status` / `interface_names` / `zone_names` / `policies` / `route_lookup` / `policy_lookup` | monitor/cmdb GET | 済(7.6.8) |
-| `interfaces` / `sdwan` / `sdwan_members` / `sdwan_zones` / `admin_sport` | cmdb GET | 未 |
-| `set_allowaccess`(read-write権限) | cmdb/system/interface PUT | 未 |
-| `backup_config` | monitor/system/config/backup(GET、拒否されたらPOST) | 未 |
+| `interfaces` / `sdwan` / `sdwan_members` / `sdwan_zones` / `admin_sport` | cmdb GET | 済(7.6.8) |
+| `set_allowaccess`(read-write権限) | cmdb/system/interface PUT | 済(7.6.8) |
+| `backup_config` | monitor/system/config/backup(GET、拒否されたらPOST) | 済(7.6.8ではGETが405、POSTで取得) |
 | `restore_config`(**FGが再起動する**) | monitor/system/config/restore POST | 未 |
 
 * `--debug-log` 等で `net_config` ロガーを DEBUG にすると、リクエスト(メソッド・パス・パラメータ)と

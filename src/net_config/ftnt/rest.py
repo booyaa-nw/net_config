@@ -6,8 +6,8 @@
 FortiSwitch(スタンドアロン)など同じ `/api/v2/...` 形式の製品は `FortiRestClient` をそのまま流用できる。
 
 `tools/policy_check` の `policy_check/fortios.py` で実装・実機確認(FortiOS 7.6.8)した上で、
-2026-11-27に本モジュールへ移設した。GET以外(PUT/POST/生データ取得)は移設時に追加したもので、
-実機での確認はまだ行っていない。
+2026-11-27に本モジュールへ移設した。移設時に追加した PUT / POST / 生データ取得も、
+2026-11-28に実機(FortiOS 7.6.8)で動作を確認した(allowaccess の変更とコンフィグのバックアップ)。
 """
 
 from __future__ import annotations
