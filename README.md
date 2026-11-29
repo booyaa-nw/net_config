@@ -87,6 +87,10 @@ with FortiRestClient("192.0.2.1", api_key, timeout=10) as client:
 | `system_status` / `interface_names` / `zone_names` / `policies` / `route_lookup` / `policy_lookup` | monitor/cmdb GET | 済(7.6.8) |
 | `interfaces` / `sdwan` / `sdwan_members` / `sdwan_zones` / `admin_sport` | cmdb GET | 済(7.6.8) |
 | `set_allowaccess`(read-write権限) | cmdb/system/interface PUT | 済(7.6.8) |
+| `set_log_settings` / `set_policy_logtraffic`(read-write権限) | cmdb/log/setting、cmdb/firewall/policy PUT | 未確認(値の選択肢はスキーマで確認) |
+| `sessions` | monitor/firewall/sessions GET。絞り込みは `filter=srcaddr==…` を条件ごとに並べる | 済(7.6.8) |
+| `system_time` / `log_settings` / `log_device_status` | monitor/system/time、cmdb/log GET | 済(7.6.8) |
+| `traffic_logs` | log/{memory}/traffic/forward GET。非同期のため `session_id` で `completed=100` かページが埋まるまで再取得 | 済(7.6.8 memory) |
 | `backup_config` | monitor/system/config/backup(GET、拒否されたらPOST) | 済(7.6.8ではGETが405、POSTで取得) |
 | `restore_config`(**FGが再起動する**) | monitor/system/config/restore POST | 未 |
 

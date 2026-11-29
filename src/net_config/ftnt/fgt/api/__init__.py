@@ -5,7 +5,8 @@
 
 実機確認状況(FortiOS 7.6.8):
 - 確認済み: system_status / interface_names / zone_names / policies / route_lookup / policy_lookup
-- 確認済み(2026-11-28): interfaces / set_allowaccess / sdwan / admin_sport / backup_config
+- 確認済み(2026-11-28): interfaces / set_allowaccess / sdwan / admin_sport / backup_config /
+  system_time / log_settings / log_device_status / traffic_logs(memory)
   (backup は 7.6.8 では GET が HTTP 405 になり、POST で取得できる)
 - 未確認: restore_config (FOSバージョンによってパラメータが異なる可能性があるため、実機で要確認)
 """
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import logging
+import time
 from typing import Any
 
 from net_config.ftnt.rest import ApiAuthError, ApiConnectionError, ApiError, FortiRestClient
@@ -92,11 +94,82 @@ class FortiGateApi:
         res = data.get("results", {}) or {}
         return int(res.get("admin-sport", 443) or 443)
 
+    def system_time(self) -> int:
+        """FortiGateの現在時刻(UNIX秒)."""
+        data = self.client.get("/api/v2/monitor/system/time")
+        return int((data.get("results") or {})["time"])
+
+    def log_settings(self) -> dict[str, Any]:
+        """`config log setting`(暗黙のdenyや local-in のログ有無など)."""
+        return self.client.get("/api/v2/cmdb/log/setting", self._params()).get("results", {}) or {}
+
+    def log_device_status(self, device: str = "memory") -> str:
+        """ログ保存先(memory / disk / fortianalyzer)の status(enable / disable)."""
+        data = self.client.get(f"/api/v2/cmdb/log.{device}/setting", self._params())
+        return str((data.get("results") or {}).get("status", ""))
+
+    def sessions(self, filters: list[str], *, count: int = 1000) -> list[dict[str, Any]]:
+        """現在のファイアウォールセッションの明細(`/monitor/firewall/sessions`).
+
+        filters は `srcaddr==192.0.2.1` の形式で、条件ごとに `filter` パラメータを並べる(AND)。
+        カンマで1本につないだ形式は HTTP 400 になる(7.6.8)。項目名は `?action=schema` の定義に従う
+        (srcaddr / dstaddr / srcport / dstport / protocol / policyid など)。count は必須(20〜1000)。
+
+        注意: 7.6.8 で書式が受け付けられることは確認したが、通過中の通信が無い状態だったため、
+        明細の項目は未確認。
+        """
+        params = self._params({"ip_version": "ipv4", "count": count, "summary": "true", "filter": list(filters)})
+        data = self.client.get("/api/v2/monitor/firewall/sessions", params)
+        results = data.get("results") or {}
+        details = results.get("details") if isinstance(results, dict) else results
+        return list(details or [])
+
+    def traffic_logs(
+        self,
+        filters: list[str],
+        *,
+        device: str = "memory",
+        page_size: int = 500,
+        max_rows: int = 5000,
+        poll_interval: float = 0.5,
+        max_polls: int = 40,
+    ) -> list[dict[str, Any]]:
+        """トラフィックログを取得する(新しい順). filters は `srcip==192.0.2.1` の形式で、複数はAND.
+
+        ログAPIは非同期で、最初の応答は一部の結果しか含まないことがある。
+        応答の `session_id` を指定して、`completed` が100になるか、1ページが埋まるまで問い合わせ直す
+        (1ページが埋まって続きがある場合、`completed` は100にならない)。
+        7.6.8 の memory ログでは、`traffic/forward` のパスでも forward / local の両方が返るため、
+        種別は各ログの `subtype` / `policytype` で判定する。
+        """
+        path = f"/api/v2/log/{device}/traffic/forward"
+        out: list[dict[str, Any]] = []
+        start = 0
+        while start < max_rows:
+            params: dict[str, Any] = self._params({"rows": page_size, "start": start, "filter": list(filters)})
+            data = self.client.get(path, params)
+            polls = 0
+            while int(data.get("completed", 100) or 0) < 100 and len(data.get("results") or []) < page_size:
+                polls += 1
+                if polls > max_polls:
+                    logger.warning("ログの検索が完了しないため、途中の結果を使います(completed=%s)", data.get("completed"))
+                    break
+                time.sleep(poll_interval)
+                if data.get("session_id") is not None:
+                    params["session_id"] = data["session_id"]
+                data = self.client.get(path, params)
+            rows = data.get("results") or []
+            out.extend(rows)
+            if len(rows) < page_size:
+                break
+            start += len(rows)
+        return out
+
     def policies(self) -> dict[int, dict[str, Any]]:
         """policyid -> {name, action, status, ...}."""
         data = self.client.get(
             "/api/v2/cmdb/firewall/policy",
-            self._params({"format": "policyid|name|action|status|service"}),
+            self._params({"format": "policyid|name|action|status|service|logtraffic"}),
         )
         return {int(p["policyid"]): p for p in data.get("results", []) if "policyid" in p}
 
@@ -146,6 +219,15 @@ class FortiGateApi:
             {"allowaccess": allowaccess},
             self._params(),
         )
+
+    def set_log_settings(self, values: dict[str, str]) -> None:
+        """`config log setting` の指定した項目だけを変更する(例: {"fwpolicy-implicit-log": "enable"})."""
+        self.client.put("/api/v2/cmdb/log/setting", dict(values), self._params())
+
+    def set_policy_logtraffic(self, policy_id: int, logtraffic: str) -> None:
+        """ファイアウォールポリシーの logtraffic(all / utm / disable)を変更する."""
+        self.client.put(f"/api/v2/cmdb/firewall/policy/{int(policy_id)}", {"logtraffic": logtraffic},
+                        self._params())
 
     def backup_config(self, scope: str = "global") -> bytes:
         """コンフィグ全体を取得する.

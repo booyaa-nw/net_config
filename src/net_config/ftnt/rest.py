@@ -67,6 +67,10 @@ class FortiRestClient:
 
             urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
+    def bind_source(self, ip: str) -> None:
+        """送信元IPを固定する(複数のNICがあるPCで、使うNICを指定する)."""
+        self._session.mount("https://", niquests.adapters.HTTPAdapter(source_address=(ip, 0)))
+
     def close(self) -> None:
         self._session.close()
 
